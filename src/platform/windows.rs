@@ -55,7 +55,7 @@ fn query_drive(n: u32, path: &str) -> Option<UsbDrive> {
             wide.as_ptr(),
             FILE_GENERIC_READ,
             FILE_SHARE_READ | FILE_SHARE_WRITE,
-            std::ptr::null(),
+            std::ptr::null_mut(),
             OPEN_EXISTING,
             FILE_ATTRIBUTE_NORMAL,
             0,
