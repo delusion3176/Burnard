@@ -167,7 +167,7 @@ fn get_device_descriptor(handle: HANDLE) -> Option<(String, String, bool, u32)> 
     }
     // STORAGE_DEVICE_DESCRIPTOR layout (first fields)
     // DWORD Version; DWORD Size; BYTE DeviceType; BYTE DeviceTypeModifier; BOOLEAN RemovableMedia; ...
-    let removable = buf[6] != 0;
+    let removable = buf[10] != 0;
     let bus_type = u32::from_le_bytes(buf[28..32].try_into().ok()?);
     let vendor_offset = u32::from_le_bytes(buf[12..16].try_into().ok()?) as usize;
     let product_offset = u32::from_le_bytes(buf[16..20].try_into().ok()?) as usize;
