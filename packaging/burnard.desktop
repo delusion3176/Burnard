@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Burnard
+GenericName=USB Image Burner
+Comment=Safely burn ISO and IMG files to USB drives
+Exec=burnard %F
+Icon=burnard
+Terminal=false
+Categories=Utility;System;
+Keywords=usb;iso;img;burner;flash;etcher;rufus;
+StartupNotify=true
+MimeType=application/x-iso9660-image;application/x-raw-disk-image;

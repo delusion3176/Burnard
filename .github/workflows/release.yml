@@ -1,0 +1,171 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Build Linux AppImage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config \
+            libgtk-3-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxkbcommon-dev libssl-dev wget file
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Prepare AppDir
+        run: |
+          set -euxo pipefail
+          APPDIR="target/AppDir"
+          rm -rf "$APPDIR"
+          mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/256x256/apps"
+          cp target/release/burnard "$APPDIR/usr/bin/burnard"
+          cp packaging/burnard.desktop "$APPDIR/burnard.desktop"
+          cp packaging/burnard.desktop "$APPDIR/usr/share/applications/burnard.desktop"
+          cp assets/burnard-256.png "$APPDIR/burnard.png"
+          cp assets/burnard-256.png "$APPDIR/usr/share/icons/hicolor/256x256/apps/burnard.png"
+          cat > "$APPDIR/AppRun" << 'RUN'
+          #!/usr/bin/env bash
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "$HERE/usr/bin/burnard" "$@"
+          RUN
+          chmod +x "$APPDIR/AppRun"
+
+      - name: Build AppImage
+        run: |
+          set -euxo pipefail
+          wget -q -O appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool target/AppDir Burnard-x86_64.AppImage
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Burnard-x86_64.AppImage
+          path: Burnard-x86_64.AppImage
+
+  build-windows:
+    name: Build Windows EXE
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Prepare EXE
+        shell: pwsh
+        run: |
+          Copy-Item "target/release/burnard.exe" "Burnard-x86_64.exe"
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Burnard-x86_64.exe
+          path: Burnard-x86_64.exe
+
+  build-macos:
+    name: Build macOS DMG
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release binary
+        run: cargo build --release
+
+      - name: Create app bundle
+        run: |
+          set -euxo pipefail
+          APP="Burnard"
+          APP_BUNDLE="target/${APP}.app"
+          rm -rf "$APP_BUNDLE"
+          mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
+          cp target/release/burnard "$APP_BUNDLE/Contents/MacOS/burnard"
+          chmod +x "$APP_BUNDLE/Contents/MacOS/burnard"
+          cp packaging/Info.plist "$APP_BUNDLE/Contents/Info.plist"
+
+          # Generate icon.icns
+          ICONSET="target/Burnard.iconset"
+          rm -rf "$ICONSET"
+          mkdir -p "$ICONSET"
+          sips -z 16 16     assets/burnard-256.png --out "$ICONSET/icon_16x16.png"
+          sips -z 32 32     assets/burnard-256.png --out "$ICONSET/icon_16x16@2x.png"
+          sips -z 32 32     assets/burnard-256.png --out "$ICONSET/icon_32x32.png"
+          sips -z 64 64     assets/burnard-256.png --out "$ICONSET/icon_32x32@2x.png"
+          sips -z 128 128   assets/burnard-256.png --out "$ICONSET/icon_128x128.png"
+          sips -z 256 256   assets/burnard-256.png --out "$ICONSET/icon_128x128@2x.png"
+          sips -z 256 256   assets/burnard-256.png --out "$ICONSET/icon_256x256.png"
+          cp assets/burnard-256.png "$ICONSET/icon_256x256@2x.png"
+          iconutil -c icns "$ICONSET" -o "$APP_BUNDLE/Contents/Resources/icon.icns"
+
+      - name: Create DMG
+        run: |
+          set -euxo pipefail
+          hdiutil create -volname "Burnard" -srcfolder "target/Burnard.app" -ov -format UDZO "Burnard-macOS.dmg"
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Burnard-macOS.dmg
+          path: Burnard-macOS.dmg
+
+  publish-release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: [build-linux, build-windows, build-macos]
+    steps:
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Burnard-x86_64.AppImage
+          path: dist
+
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Burnard-x86_64.exe
+          path: dist
+
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Burnard-macOS.dmg
+          path: dist
+
+      - name: List release files
+        run: ls -lah dist
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/Burnard-x86_64.AppImage
+            dist/Burnard-x86_64.exe
+            dist/Burnard-macOS.dmg
+          generate_release_notes: true
+          fail_on_unmatched_files: true

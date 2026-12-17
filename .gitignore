@@ -1,0 +1,27 @@
+# Rust
+/target
+**/*.rs.bk
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Build/release artifacts
+*.AppImage
+*.dmg
+*.exe
+*.msi
+*.pkg
+*.zip
+*.tar.gz
+*.deb
+*.rpm
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Local config
+.env
